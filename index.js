@@ -1,98 +1,134 @@
-// Функция для отправки запросов к GREEN-API
-async function sendRequest(method, body = null) {
-    // Получаем значения полей idInstance и apiTokenInstance строго по твоим ID
-    const idInstance = document.getElementById('idInstance').value.trim();
-    const apiTokenInstance = document.getElementById('apiTokenInstance').value.trim();
-    const outputField = document.getElementById('responseOutput'); // Твой ID для вывода ответа
+// Config
+const API_URL = "https://7103.api.greenapi.com";
+const ID_INSTANCE = "7107622068";
+const API_TOKEN_INSTANCE = "d576dfd2f6234b67946927bfdf8b09088ba77a28e57849e685";
 
-    // Проверяем, заполнил ли пользователь обязательные ключи
-    if (!idInstance || !apiTokenInstance) {
-        outputField.textContent = "Ошибка: Заполните поля idInstance и apiTokenInstance вверху страницы!";
-        return;
-    }
+// DOM Elements
+const inputId = document.getElementById("idInstance");
+const inputToken = document.getElementById("apiTokenInstance");
+const outputField = document.getElementById("outputField");
 
-    // Формируем URL по документации GREEN-API
-    const url = `https://7107.api.greenapi.com/waInstance${idInstance}/${method}/${apiTokenInstance}`;
+const inputPhone = document.getElementById("sendMessagePhone");
+const inputText = document.getElementById("sendMessageText");
+const inputUrlPhone = document.getElementById("sendUrlPhone");
+const inputUrlFile = document.getElementById("sendUrlFile");
 
-    outputField.textContent = "Ожидание ответа от сервера...";
+// Init inputs
+if (inputId && inputToken) {
+    inputId.value = ID_INSTANCE;
+    inputToken.value = API_TOKEN_INSTANCE;
+}
 
-    try {
-        const options = {
-            method: body ? 'POST' : 'GET',
-        };
+// Helpers
+function getCredentials() {
+    return {
+        id: inputId?.value.trim() || ID_INSTANCE,
+        token: inputToken?.value.trim() || API_TOKEN_INSTANCE
+    };
+}
 
-        if (body) {
-            options.headers = {
-                'Content-Type': 'application/json'
-            };
-            options.body = JSON.stringify(body);
-        }
-
-        const response = await fetch(url, options);
-        const responseText = await response.text(); // Читаем ответ как сырой текст
-
-        // БЕЗОПАСНЫЙ ВЫВОД: Проверяем, JSON это или обычный текст (ошибка от сервера)
-        try {
-            const json = JSON.parse(responseText);
-            // Если это валидный JSON, форматируем его красиво с отступами
-            outputField.textContent = JSON.stringify(json, null, 4);
-        } catch (e) {
-            // Если сервер вернул обычную строку текста (например, ошибку "Instance account is expired")
-            outputField.textContent = responseText;
-        }
-
-    } catch (error) {
-        // На случай сетевых ошибок (например, если нет интернета)
-        outputField.textContent = `Сетевая ошибка: ${error.message}`;
+function log(data) {
+    if (!outputField) return;
+    if (typeof data === "object") {
+        outputField.value = JSON.stringify(data, null, 4);
+    } else {
+        outputField.value = data;
     }
 }
 
-// НАВЕШИВАНИЕ СОБЫТИЙ НА КНОПКИ (СТРОГО ПО ТВОИМ ID ИЗ HTML)
+// API Requests
+async function getSettings() {
+    const { id, token } = getCredentials();
+    try {
+        const res = await fetch(`${API_URL}/waInstance${id}/getSettings/${token}`);
+        const text = await res.text();
+        
+        // try parse or show raw text
+        try {
+            log(JSON.parse(text));
+        } catch {
+            log(text);
+        }
+    } catch (err) {
+        log(`Error: ${err.message}`);
+    }
+}
 
-// 1. Метод getSettings
-document.getElementById('btnGetSettings').addEventListener('click', () => {
-    sendRequest('getSettings');
-});
+async function getStateInstance() {
+    const { id, token } = getCredentials();
+    try {
+        const res = await fetch(`${API_URL}/waInstance${id}/getStateInstance/${token}`);
+        const text = await res.text();
+        try {
+            log(JSON.parse(text));
+        } catch {
+            log(text);
+        }
+    } catch (err) {
+        log(`Error: ${err.message}`);
+    }
+}
 
-// 2. Метод getStateInstance
-document.getElementById('btnGetStateInstance').addEventListener('click', () => {
-    sendRequest('getStateInstance');
-});
+async function sendMessage() {
+    const { id, token } = getCredentials();
+    const phone = inputPhone?.value.trim();
+    const message = inputText?.value;
 
-// 3. Метод sendMessage
-document.getElementById('btnSendMessage').addEventListener('click', () => {
-    const phoneNumber = document.getElementById('sendChatId').value.trim();
-    const messageText = document.getElementById('sendMessageText').value;
-
-    if (!phoneNumber || !messageText) {
-        document.getElementById('responseOutput').textContent = "Ошибка: Заполните номер телефона и текст сообщения!";
+    if (!phone || !message) {
+        log("Error: phone and message required");
         return;
     }
 
-    const body = {
-        chatId: `${phoneNumber}@c.us`,
-        message: messageText
-    };
+    try {
+        const res = await fetch(`${API_URL}/waInstance${id}/sendMessage/${token}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                chatId: `${phone}@c.us`,
+                message: message
+            })
+        });
+        const text = await res.text();
+        try {
+            log(JSON.parse(text));
+        } catch {
+            log(text);
+        }
+    } catch (err) {
+        log(`Error: ${err.message}`);
+    }
+}
 
-    sendRequest('sendMessage', body);
-});
+async function sendFileByUrl() {
+    const { id, token } = getCredentials();
+    const phone = inputUrlPhone?.value.trim();
+    const url = inputUrlFile?.value.trim();
 
-// 4. Метод sendFileByUrl
-document.getElementById('btnSendFileByUrl').addEventListener('click', () => {
-    const phoneNumber = document.getElementById('sendFileChatId').value.trim();
-    const fileUrl = document.getElementById('sendFileUrl').value.trim();
-    const fileName = document.getElementById('sendFileName').value.trim();
-
-    if (!phoneNumber || !fileUrl || !fileName) {
-        document.getElementById('responseOutput').textContent = "Ошибка: Заполните все поля для отправки файла (Телефон, URL, Имя файла)!";
+    if (!phone || !url) {
+        log("Error: phone and url required");
         return;
     }
 
-    const body = {
-        chatId: `${phoneNumber}@c.us`,
-        urlFile: fileUrl,
-        fileName: fileName
-    };
+    // TODO: add filename extraction logic if needed
+    const fileName = url.substring(url.lastIndexOf("/") + 1) || "file";
 
-    sendRequest('sendFileByUrl', body);
-});
+    try {
+        const res = await fetch(`${API_URL}/waInstance${id}/sendFileByUrl/${token}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                chatId: `${phone}@c.us`,
+                urlFile: url,
+                fileName: fileName
+            })
+        });
+        const text = await res.text();
+        try {
+            log(JSON.parse(text));
+        } catch {
+            log(text);
+        }
+    } catch (err) {
+        log(`Error: ${err.message}`);
+    }
+}
